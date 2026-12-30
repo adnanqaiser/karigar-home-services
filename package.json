@@ -4,11 +4,25 @@
     "bcryptjs": "^3.0.3",
     "jose": "^6.3.1",
     "lucide-react": "^1.96.0",
-    "prisma": "^6.19.3"
+    "next": "^16.5.3",
+    "prisma": "^6.19.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^26.6.12",
-    "tsx": "^4.23.16"
+    "@types/react": "19.3.4",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "7.1.2"
+  },
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "lint": "eslint"
   }
 }
