@@ -99,6 +99,8 @@ model Booking {
   areaId        Int
   scheduledDate String
   timeSlot      String
+  startTimeUtc  DateTime
+  endTimeUtc    DateTime
   address       String
   notes         String?
   status        BookingStatus @default(PENDING)
@@ -110,9 +112,7 @@ model Booking {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  @@unique([workerId, scheduledDate, timeSlot])
   @@index([customerId])
-  @@index([workerId])
+  @@index([workerId, startTimeUtc, endTimeUtc])
   @@index([status])
-  @@index([scheduledDate])
 }

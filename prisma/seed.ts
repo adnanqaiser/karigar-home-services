@@ -34,6 +34,27 @@ const STATUSES: BookingStatus[] = [
   BookingStatus.CANCELLED,
 ];
 
+function pktSlotToUtcRange(dayOffset: number, timeSlot: string) {
+  const slotHourMap: Record<string, number> = {
+    '09:00 AM': 9,
+    '11:30 AM': 11,
+    '02:30 PM': 14,
+    '05:00 PM': 17,
+  };
+  const slotMinMap: Record<string, number> = {
+    '09:00 AM': 0,
+    '11:30 AM': 30,
+    '02:30 PM': 30,
+    '05:00 PM': 0,
+  };
+  const pktHour = slotHourMap[timeSlot] ?? 9;
+  const pktMin = slotMinMap[timeSlot] ?? 0;
+  // Convert PKT (UTC+5) to UTC
+  const startTimeUtc = new Date(Date.UTC(2027, 0, dayOffset, pktHour - 5, pktMin, 0));
+  const endTimeUtc = new Date(startTimeUtc.getTime() + 2 * 60 * 60 * 1000);
+  return { startTimeUtc, endTimeUtc };
+}
+
 async function main() {
   console.log('Cleaning existing data...');
   await prisma.booking.deleteMany();
@@ -57,7 +78,7 @@ async function main() {
     },
   });
 
-  // 2. Create 10 Customers (including primary demo customer)
+  // 2. Create 10 Customers
   const customers = [];
   for (let i = 1; i <= 10; i++) {
     const customer = await prisma.user.create({
@@ -109,7 +130,6 @@ async function main() {
       },
     });
 
-    // Assign 2 distinct services and 2 distinct areas per worker
     const s1 = services[(i - 1) % services.length];
     const s2 = services[i % services.length];
     await prisma.workerService.createMany({
@@ -131,14 +151,13 @@ async function main() {
     workers.push(profile);
   }
 
-  // 6. Create 100 Non-Overlapping Bookings
-  // Deterministic mapping guarantees every (workerId, scheduledDate, timeSlot) tuple is 100% unique
+  // 6. Create 100 Non-Overlapping Bookings with UTC timestamps
   const usedTuples = new Set<string>();
   const bookingsToCreate = [];
 
   for (let idx = 0; idx < 100; idx++) {
-    const worker = workers[idx % workers.length]; // 5 bookings per worker across 20 workers
-    const dayOffset = Math.floor(idx / 20) + 1; // Days 1..5 in Jan 2027
+    const worker = workers[idx % workers.length];
+    const dayOffset = Math.floor(idx / 20) + 1;
     const slotIndex = (Math.floor(idx / 20) + (idx % 4)) % TIME_SLOTS.length;
 
     const scheduledDate = `2027-01-${String(dayOffset).padStart(2, '0')}`;
@@ -150,6 +169,7 @@ async function main() {
     }
     usedTuples.add(tupleKey);
 
+    const { startTimeUtc, endTimeUtc } = pktSlotToUtcRange(dayOffset, timeSlot);
     const customer = customers[idx % customers.length];
     const service = services[idx % services.length];
     const area = areas[idx % areas.length];
@@ -162,6 +182,8 @@ async function main() {
       areaId: area.id,
       scheduledDate,
       timeSlot,
+      startTimeUtc,
+      endTimeUtc,
       address: `House #${10 + idx}, Street ${(idx % 15) + 1}, ${area.name}`,
       notes: `Standard ${service.name} booking request #${idx + 1}.`,
       status,
@@ -171,11 +193,7 @@ async function main() {
 
   await prisma.booking.createMany({ data: bookingsToCreate });
 
-  console.log('Seed completed successfully:');
-  console.log(`- 1 Office Admin (office@karigar.pk / Karigar@123)`);
-  console.log(`- 10 Customers (customer@karigar.pk / Karigar@123)`);
-  console.log(`- 20 Workers (worker@karigar.pk / Karigar@123)`);
-  console.log(`- 10 Services, 6 Areas, and 100 Non-Overlapping Bookings`);
+  console.log('Seed completed successfully with UTC timestamps and 100 non-overlapping bookings.');
 }
 
 main()
