@@ -9,7 +9,6 @@ export class JobTransitionError extends Error {
   }
 }
 
-// Strict allowed status transitions
 const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   PENDING: [BookingStatus.CONFIRMED, BookingStatus.CANCELLED],
   CONFIRMED: [BookingStatus.IN_PROGRESS, BookingStatus.CANCELLED],
@@ -18,28 +17,48 @@ const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   CANCELLED: [],
 };
 
-export function canTransitionStatus(
-  from: BookingStatus,
-  to: BookingStatus,
-  role: Role
-): { ok: boolean; reason?: string } {
+export function canTransitionStatus(params: {
+  from: BookingStatus;
+  to: BookingStatus;
+  role: Role;
+  actorId: number;
+  assignedWorkerUserId: number;
+}): { ok: boolean; status?: number; reason?: string } {
+  const { from, to, role, actorId, assignedWorkerUserId } = params;
+
+  if (role === Role.WORKER) {
+    if (assignedWorkerUserId !== actorId) {
+      return {
+        ok: false,
+        status: 403,
+        reason: 'Forbidden: You can only update jobs assigned to you.',
+      };
+    }
+  } else if (role !== Role.OFFICE) {
+    return {
+      ok: false,
+      status: 403,
+      reason: 'Forbidden: Unauthorized role.',
+    };
+  }
+
   if (from === to) {
-    return { ok: false, reason: `Job is already in '${from}' status.` };
+    return { ok: false, status: 400, reason: `Job is already in '${from}' status.` };
   }
 
   const allowedNext = ALLOWED_TRANSITIONS[from] || [];
   if (!allowedNext.includes(to)) {
     return {
       ok: false,
+      status: 400,
       reason: `Invalid status transition from '${from}' to '${to}'.`,
     };
   }
 
-  // Workers can advance jobs (CONFIRMED -> IN_PROGRESS -> COMPLETED, or accept PENDING -> CONFIRMED),
-  // but only OFFICE (or customer via customer portal) can cancel.
   if (role === Role.WORKER && to === BookingStatus.CANCELLED) {
     return {
       ok: false,
+      status: 400,
       reason: 'Workers cannot cancel bookings. Please contact Office staff.',
     };
   }
@@ -47,10 +66,6 @@ export function canTransitionStatus(
   return { ok: true };
 }
 
-/**
- * Atomically updates a booking's status AND writes an immutable ActivityLog record
- * inside a single Prisma database transaction.
- */
 export async function transitionBookingStatus(params: {
   bookingId: number;
   nextStatus: BookingStatus;
@@ -69,21 +84,19 @@ export async function transitionBookingStatus(params: {
       throw new JobTransitionError('Booking not found.', 404);
     }
 
-    // Worker ownership check: a worker may only update their own assigned jobs
-    if (actorRole === Role.WORKER) {
-      if (booking.worker.userId !== actorId) {
-        throw new JobTransitionError(
-          'Forbidden: You can only update jobs assigned to you.',
-          403
-        );
-      }
-    } else if (actorRole !== Role.OFFICE) {
-      throw new JobTransitionError('Forbidden: Unauthorized role.', 403);
-    }
+    const check = canTransitionStatus({
+      from: booking.status,
+      to: nextStatus,
+      role: actorRole,
+      actorId,
+      assignedWorkerUserId: booking.worker.userId,
+    });
 
-    const check = canTransitionStatus(booking.status, nextStatus, actorRole);
     if (!check.ok) {
-      throw new JobTransitionError(check.reason || 'Invalid transition.', 400);
+      throw new JobTransitionError(
+        check.reason || 'Invalid transition.',
+        check.status || 400
+      );
     }
 
     const updated = await tx.booking.update({
@@ -106,10 +119,6 @@ export async function transitionBookingStatus(params: {
   });
 }
 
-/**
- * Atomically reassigns a booking to another qualified & free worker (OFFICE only)
- * and records old -> new worker inside the same database transaction.
- */
 export async function reassignBookingWorker(params: {
   bookingId: number;
   newWorkerId: number;
@@ -121,6 +130,8 @@ export async function reassignBookingWorker(params: {
   if (actorRole !== Role.OFFICE) {
     throw new JobTransitionError('Only Office staff can reassign workers.', 403);
   }
+
+  let targetWorkerName = `Worker #${newWorkerId}`;
 
   try {
     return await prisma.$transaction(async (tx) => {
@@ -169,23 +180,10 @@ export async function reassignBookingWorker(params: {
         );
       }
 
-      // Check active slot clash before updating
-      const clash = await tx.booking.findFirst({
-        where: {
-          workerId: newWorkerId,
-          startTimeUtc: booking.startTimeUtc,
-          status: { not: BookingStatus.CANCELLED },
-          id: { not: bookingId },
-        },
-      });
+      targetWorkerName = targetWorker.user.name;
 
-      if (clash) {
-        throw new JobTransitionError(
-          `Worker clash: ${targetWorker.user.name} already has booking #${clash.id} in this slot.`,
-          409
-        );
-      }
-
+      // Database partial unique index (Booking_active_worker_start_idx) enforces slot exclusivity
+      // atomically—any concurrent collision throws P2002 and rolls back both the update and log.
       const updated = await tx.booking.update({
         where: { id: bookingId },
         data: { workerId: newWorkerId },
@@ -210,10 +208,11 @@ export async function reassignBookingWorker(params: {
       err.code === 'P2002'
     ) {
       throw new JobTransitionError(
-        'Worker clash: Target worker was just booked for this time slot.',
+        `Worker clash: ${targetWorkerName} is already booked in this time slot.`,
         409
       );
     }
     throw err;
   }
 }
+
