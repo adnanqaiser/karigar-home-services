@@ -1,118 +1,16 @@
-generator client {
-  provider = "prisma-client-js"
-}
+model ActivityLog {
+  id         Int            @id @default(autoincrement())
+  bookingId  Int
+  actorId    Int
+  actorRole  Role
+  action     String
+  oldValue   String?
+  newValue   String?
+  createdAt  DateTime       @default(now())
 
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
-}
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  actor   User    @relation(fields: [actorId], references: [id], onDelete: Cascade)
 
-enum Role {
-  CUSTOMER
-  WORKER
-  OFFICE
-}
-
-enum BookingStatus {
-  PENDING
-  CONFIRMED
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-}
-
-model User {
-  id               Int            @id @default(autoincrement())
-  name             String
-  email            String         @unique
-  password         String
-  role             Role           @default(CUSTOMER)
-  phone            String?
-  workerProfile    WorkerProfile?
-  customerBookings Booking[]      @relation("CustomerBookings")
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-
-  @@index([role])
-}
-
-model WorkerProfile {
-  id         Int             @id @default(autoincrement())
-  userId     Int             @unique
-  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bio        String?
-  hourlyRate Int             @default(1500)
-  rating     Float           @default(4.8)
-  isActive   Boolean         @default(true)
-  services   WorkerService[]
-  areas      WorkerArea[]
-  bookings   Booking[]       @relation("WorkerBookings")
-  createdAt  DateTime        @default(now())
-  updatedAt  DateTime        @updatedAt
-}
-
-model Service {
-  id          Int             @id @default(autoincrement())
-  name        String          @unique
-  category    String
-  description String?
-  basePrice   Int
-  workers     WorkerService[]
-  bookings    Booking[]
-  createdAt   DateTime        @default(now())
-}
-
-model Area {
-  id        Int          @id @default(autoincrement())
-  name      String       @unique
-  city      String       @default("Rawalpindi / Islamabad")
-  workers   WorkerArea[]
-  bookings  Booking[]
-  createdAt DateTime     @default(now())
-}
-
-model WorkerService {
-  id        Int           @id @default(autoincrement())
-  workerId  Int
-  serviceId Int
-  worker    WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  service   Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-
-  @@unique([workerId, serviceId])
-}
-
-model WorkerArea {
-  id       Int           @id @default(autoincrement())
-  workerId Int
-  areaId   Int
-  worker   WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  area     Area          @relation(fields: [areaId], references: [id], onDelete: Cascade)
-
-  @@unique([workerId, areaId])
-}
-
-model Booking {
-  id            Int           @id @default(autoincrement())
-  customerId    Int
-  workerId      Int
-  serviceId     Int
-  areaId        Int
-  scheduledDate String
-  timeSlot      String
-  startTimeUtc  DateTime
-  endTimeUtc    DateTime
-  address       String
-  notes         String?
-  status        BookingStatus @default(PENDING)
-  totalAmount   Int
-  customer      User          @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Cascade)
-  worker        WorkerProfile @relation("WorkerBookings", fields: [workerId], references: [id], onDelete: Cascade)
-  service       Service       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  area          Area          @relation(fields: [areaId], references: [id], onDelete: Restrict)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-
-  @@index([customerId])
-  @@index([workerId, startTimeUtc, endTimeUtc])
-  @@index([status])
+  @@index([bookingId, createdAt])
+  @@index([actorId])
 }
