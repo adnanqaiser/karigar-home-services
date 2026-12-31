@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
-import { BookingStatus, Prisma, Role } from '@prisma/client';
+import { Role } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireRole } from '@/lib/permissions';
+import { buildJobQueryFromParams } from '@/lib/job-filters';
 
 export async function GET(req: Request) {
   const auth = await requireRole([Role.OFFICE]);
@@ -10,37 +11,8 @@ export async function GET(req: Request) {
   }
 
   const { searchParams } = new URL(req.url);
-  const q = (searchParams.get('q') || '').trim();
-  const status = searchParams.get('status') || '';
-  const areaId = Number(searchParams.get('areaId') || 0);
-  const serviceId = Number(searchParams.get('serviceId') || 0);
-  const date = (searchParams.get('date') || '').trim();
-  const sort = searchParams.get('sort') || 'date_desc';
-  const page = Math.max(1, Number(searchParams.get('page') || 1));
-  const pageSize = 10;
-
-  const where: Prisma.BookingWhereInput = {};
-  if (status && Object.values(BookingStatus).includes(status as BookingStatus)) {
-    where.status = status as BookingStatus;
-  }
-  if (areaId > 0) where.areaId = areaId;
-  if (serviceId > 0) where.serviceId = serviceId;
-  if (date) where.scheduledDate = date;
-  if (q) {
-    where.OR = [
-      { address: { contains: q, mode: 'insensitive' } },
-      { customer: { name: { contains: q, mode: 'insensitive' } } },
-      { worker: { user: { name: { contains: q, mode: 'insensitive' } } } },
-      { service: { name: { contains: q, mode: 'insensitive' } } },
-    ];
-  }
-
-  const orderBy: Prisma.BookingOrderByWithRelationInput =
-    sort === 'date_asc'
-      ? { startTimeUtc: 'asc' }
-      : sort === 'amount_desc'
-      ? { totalAmount: 'desc' }
-      : { startTimeUtc: 'desc' };
+  const raw = Object.fromEntries(searchParams.entries());
+  const { where, orderBy, page, pageSize, skip, take } = buildJobQueryFromParams(raw);
 
   const [total, bookings] = await Promise.all([
     prisma.booking.count({ where }),
@@ -58,8 +30,8 @@ export async function GET(req: Request) {
         },
       },
       orderBy,
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      skip,
+      take,
     }),
   ]);
 

@@ -146,16 +146,16 @@ export async function reassignBookingWorker(params: {
         throw new JobTransitionError('Booking not found.', 404);
       }
 
-      if (
+          if (
+        booking.status === BookingStatus.IN_PROGRESS ||
         booking.status === BookingStatus.COMPLETED ||
         booking.status === BookingStatus.CANCELLED
       ) {
         throw new JobTransitionError(
-          `Cannot reassign a ${booking.status} booking.`,
+          `Cannot reassign a job that is already ${booking.status}.`,
           400
         );
       }
-
       if (booking.workerId === newWorkerId) {
         throw new JobTransitionError(
           'This worker is already assigned to this booking.',
@@ -179,6 +179,7 @@ export async function reassignBookingWorker(params: {
           400
         );
       }
+
 
       targetWorkerName = targetWorker.user.name;
 
