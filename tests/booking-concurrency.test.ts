@@ -1,3 +1,4 @@
+import './test-db';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { prisma } from '../lib/prisma';
 import {
