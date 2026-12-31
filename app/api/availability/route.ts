@@ -1,35 +1,26 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { BookingStatus } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { TIME_SLOTS, pktSlotToUtc, isPastUtc, formatInPakistanTime } from '@/lib/time';
-
-const availabilityQuerySchema = z.object({
-  serviceId: z.coerce.number().int().positive('Please select a valid service.'),
-  areaId: z.coerce.number().int().positive('Please select a valid area.'),
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format.'),
-});
+import {
+  TIME_SLOTS,
+  pktSlotToUtc,
+  isPastUtc,
+  formatInPakistanTime,
+} from '@/lib/time';
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const parsed = availabilityQuerySchema.safeParse({
-    serviceId: searchParams.get('serviceId'),
-    areaId: searchParams.get('areaId'),
-    date: searchParams.get('date'),
-  });
+  const serviceId = Number(searchParams.get('serviceId'));
+  const areaId = Number(searchParams.get('areaId'));
+  const date = searchParams.get('date') || '';
 
-  if (!parsed.success) {
+  if (!serviceId || !areaId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || 'Invalid search parameters.' },
+      { error: 'Valid serviceId, areaId, and date (YYYY-MM-DD) are required.' },
       { status: 400 }
     );
   }
 
-  const { serviceId, areaId, date } = parsed.data;
-
-  // Find all active workers who offer this service AND cover this area
   const eligibleWorkers = await prisma.workerProfile.findMany({
     where: {
       isActive: true,
@@ -39,43 +30,41 @@ export async function GET(req: Request) {
     include: {
       user: { select: { name: true } },
     },
-    orderBy: { id: 'asc' },
   });
 
   if (eligibleWorkers.length === 0) {
-    return NextResponse.json({
-      date,
-      timezone: 'Asia/Karachi (PKT)',
-      slots: [],
-      message: 'No workers cover this service and area combination.',
-    });
+    return NextResponse.json({ date, timezone: 'Asia/Karachi', slots: [] });
   }
 
-  const workerIds = eligibleWorkers.map((w) => w.id);
-  const nowUtc = new Date();
+  // Pre-compute all future slot UTC windows for the requested PKT date
+  const futureSlots = TIME_SLOTS.map((slot) => {
+    const { startTimeUtc, endTimeUtc } = pktSlotToUtc(date, slot);
+    return { slot, startTimeUtc, endTimeUtc };
+  }).filter((s) => !isPastUtc(s.startTimeUtc));
+
+  if (futureSlots.length === 0) {
+    return NextResponse.json({ date, timezone: 'Asia/Karachi', slots: [] });
+  }
+
+  // Single batched query for all busy bookings across all future slots (no query-in-a-loop)
+  const busyBookings = await prisma.booking.findMany({
+    where: {
+      workerId: { in: eligibleWorkers.map((w) => w.id) },
+      startTimeUtc: { in: futureSlots.map((s) => s.startTimeUtc) },
+      status: { not: BookingStatus.CANCELLED },
+    },
+    select: { workerId: true, startTimeUtc: true },
+  });
+
+  const busyKeys = new Set(
+    busyBookings.map((b) => `${b.workerId}:${b.startTimeUtc.toISOString()}`)
+  );
 
   const slots = [];
-  for (const slot of TIME_SLOTS) {
-    const { startTimeUtc, endTimeUtc } = pktSlotToUtc(date, slot);
-
-    // Past slots cannot be booked
-    if (isPastUtc(startTimeUtc, nowUtc)) {
-      continue;
-    }
-
-    // Find active (non-cancelled) bookings for these workers at this exact UTC slot
-    const busyBookings = await prisma.booking.findMany({
-      where: {
-        workerId: { in: workerIds },
-        startTimeUtc,
-        status: { not: BookingStatus.CANCELLED },
-      },
-      select: { workerId: true },
-    });
-
-    const busyWorkerIds = new Set(busyBookings.map((b) => b.workerId));
+  for (const { slot, startTimeUtc, endTimeUtc } of futureSlots) {
+    const startIso = startTimeUtc.toISOString();
     const freeWorkers = eligibleWorkers
-      .filter((w) => !busyWorkerIds.has(w.id))
+      .filter((w) => !busyKeys.has(`${w.id}:${startIso}`))
       .map((w) => ({
         workerId: w.id,
         name: w.user.name,
@@ -86,7 +75,7 @@ export async function GET(req: Request) {
     if (freeWorkers.length > 0) {
       slots.push({
         timeSlot: slot,
-        startTimeUtc: startTimeUtc.toISOString(),
+        startTimeUtc: startIso,
         endTimeUtc: endTimeUtc.toISOString(),
         pktDisplay: formatInPakistanTime(startTimeUtc),
         freeWorkers,
@@ -96,7 +85,7 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     date,
-    timezone: 'Asia/Karachi (PKT)',
+    timezone: 'Asia/Karachi',
     slots,
   });
 }
