@@ -55,7 +55,7 @@ jobs:
         run: npx prisma db execute --file prisma/sql/partial_unique_index.sql --schema prisma/schema.prisma
 
       - name: TypeScript Type Check
-        run: npx next typegen && npx tsc --noEmit
+        run: npx tsc --noEmit
 
       - name: ESLint Check
         run: npm run lint
