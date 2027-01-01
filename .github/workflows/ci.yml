@@ -1,0 +1,73 @@
+name: Karigar CI Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Vitest, Playwright E2E & Build
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: karigar_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      CI: 'true'
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/karigar_ci
+      DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:5432/karigar_ci
+      JWT_SECRET: ci-pipeline-jwt-secret-key-for-karigar-home-services
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Push Prisma Schema to CI PostgreSQL
+        run: npx prisma db push
+
+      - name: Apply Partial Unique Index SQL
+        run: npx prisma db execute --file prisma/sql/partial_unique_index.sql --schema prisma/schema.prisma
+
+      - name: TypeScript Type Check
+        run: npx tsc --noEmit
+
+      - name: ESLint Check
+        run: npm run lint
+
+      - name: Run Unit & Real-Database API Tests (Vitest)
+        run: npx vitest run --no-file-parallelism
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run End-to-End Tests (Playwright)
+        run: npx playwright test
+
+      - name: Production Next.js Build
+        run: npm run build

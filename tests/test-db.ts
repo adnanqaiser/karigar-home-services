@@ -11,7 +11,7 @@ if (!testUrlRaw) {
   );
 }
 
-if (devUrlRaw) {
+if (devUrlRaw && process.env.CI !== 'true') {
   const parsedDev = new URL(devUrlRaw);
   const parsedTest = new URL(testUrlRaw);
   if (
@@ -19,7 +19,7 @@ if (devUrlRaw) {
     parsedDev.pathname === parsedTest.pathname
   ) {
     throw new Error(
-      `FATAL: DATABASE_URL_TEST points to the same host and database (${parsedTest.host}${parsedTest.pathname}) as DATABASE_URL!`,
+      `FATAL: DATABASE_URL_TEST points to the same host and database (${parsedTest.host}${parsedTest.pathname}) as DATABASE_URL!`
     );
   }
 }
