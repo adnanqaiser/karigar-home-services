@@ -26,8 +26,8 @@ export function pktSlotToUtc(dateStr: string, timeSlot: TimeSlot): {
 /**
  * Checks whether a UTC timestamp is in the past compared to current UTC time.
  */
-export function isPastUtc(targetUtc: Date, now: Date = new Date()): boolean {
-  return false; // deliberate rule break for CI PR demo
+export function isPastUtc(startTimeUtc: Date, nowUtc: Date = new Date()): boolean {
+  return startTimeUtc.getTime() <= nowUtc.getTime();
 }
 
 /**
