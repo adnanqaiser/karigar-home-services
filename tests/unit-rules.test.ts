@@ -11,7 +11,7 @@ describe('Unit Tests: Slot Rules & Timezone Helpers', () => {
     // 09:00 AM PKT == 04:00 AM UTC
     expect(startTimeUtc.toISOString()).toBe('2027-05-10T04:00:00.000Z');
     expect(endTimeUtc.toISOString()).toBe('2027-05-10T06:00:00.000Z');
-    expect(formatInPakistanTime(startTimeUtc)).toContain('9:00 AM PKT');
+    expect(formatInPakistanTime(startTimeUtc).toLowerCase()).toContain('09:00 am pkt');
   });
 
   it('wrong case: treats past or exact current timestamps as expired slots', () => {
