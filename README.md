@@ -68,15 +68,5 @@ npm run dev
 
 ## Automated Test Suite & GitHub Actions CI
 
-- **GitHub Actions CI Pipeline (`.github/workflows/ci.yml`):** Runs on every push and pull request to `main` with a PostgreSQL 16 service container, applying `prisma/sql/partial_unique_index.sql`, typecheck (`tsc --noEmit`), lint, Vitest unit & real-database integration tests (`--no-file-parallelism`), Playwright E2E tests, and `npm run build`.
-- **Passing CI Run (Green Checkmark):** https://github.com
-  - **Unit Tests (`tests/unit-rules.test.ts`):** PKT/UTC conversion, past-slot expiry, Zod validation, query clamping, and allowed/disallowed status transitions.
-  - **Real-Database Integration & API Tests (`tests/api-rbac-and-booking.test.ts`, `tests/booking-concurrency.test.ts`, `tests/status-and-audit.test.ts`):** Isolated via `DATABASE_URL_TEST` (`tests/test-db.ts`), covering RBAC (`401`/`403`/`200`), 10-request concurrency lock (`409 Conflict`), mid-flight `IN_PROGRESS` reassignment block, and atomic `ActivityLog` writes.
-  - **End-to-End Tests (`e2e/booking-and-office.spec.ts`):** Playwright customer booking flow and office worker assignment + audit log flow.
-
----
-
-## Automated Test Suite & GitHub Actions CI
-
-- **GitHub Actions CI Pipeline (`.github/workflows/ci.yml`):** Runs on every push and pull request to `main` with a PostgreSQL 16 service container, applying `prisma/sql/partial_unique_index.sql`, typecheck (`tsc --noEmit`), lint, Vitest unit & real-database integration tests (`--no-file-parallelism`), Playwright E2E tests, and `npm run build`.
-- **Passing CI Run (Green Checkmark):** https://github.com
+- **GitHub Actions Workflow File:** `.github/workflows/ci.yml` (triggers on every `push` and `pull_request` to `main` with a PostgreSQL 16 service container, running `prisma db push`, `prisma/sql/partial_unique_index.sql`, `tsc --noEmit`, `npm run lint`, Vitest unit & real-DB tests, Playwright E2E tests, and `npm run build`).
+- **Passing GitHub Actions Run (Green Checkmark):** https://github.com **Deliberate-Break Pull Request (Red -> Green Demo):** https://github.com **All Actions Runs:** https://github.com
