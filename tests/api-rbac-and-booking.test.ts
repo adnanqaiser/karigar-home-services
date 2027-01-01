@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { BookingStatus, Role } from '@prisma/client';
 import { resetTestDatabase, testPrisma } from './test-db';
 import { requireRole } from '../lib/permissions';
-import { signSessionToken } from '../lib/jwt';
+import { signSession } from '../lib/jwt';
 import {
   createProtectedBooking,
   cancelCustomerBooking,
@@ -46,7 +46,7 @@ describe('Real-Database API Permissions & Booking Rules (DATABASE_URL_TEST)', ()
     if (!unauth.authorized) expect(unauth.status).toBe(401);
 
     // 2. CUSTOMER calling OFFICE endpoint -> 403
-    currentMockToken = await signSessionToken({
+    currentMockToken = await signSession({
       userId: fixtures.customers[0].id,
       email: fixtures.customers[0].email,
       name: fixtures.customers[0].name,
@@ -57,7 +57,7 @@ describe('Real-Database API Permissions & Booking Rules (DATABASE_URL_TEST)', ()
     if (!custOnOffice.authorized) expect(custOnOffice.status).toBe(403);
 
     // 3. WORKER calling WORKER endpoint -> 200 authorized
-    currentMockToken = await signSessionToken({
+    currentMockToken = await signSession({
       userId: fixtures.workers[0].user.id,
       email: fixtures.workers[0].user.email,
       name: fixtures.workers[0].user.name,
@@ -67,7 +67,7 @@ describe('Real-Database API Permissions & Booking Rules (DATABASE_URL_TEST)', ()
     expect(workerAllowed.authorized).toBe(true);
 
     // 4. OFFICE calling OFFICE endpoint -> 200 authorized
-    currentMockToken = await signSessionToken({
+    currentMockToken = await signSession({
       userId: fixtures.office.id,
       email: fixtures.office.email,
       name: fixtures.office.name,
