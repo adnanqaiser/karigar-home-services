@@ -1,28 +1,30 @@
-import { NextResponse } from 'next/server';
-import bcrypt from 'bcryptjs';
-import { prisma } from '@/lib/prisma';
-import { signSession, SESSION_COOKIE } from '@/lib/jwt';
+import { NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/prisma";
+import { signSession, SESSION_COOKIE } from "@/lib/jwt";
 import {
   checkLoginRateLimit,
   recordFailedLoginAttempt,
   clearLoginAttempts,
-} from '@/lib/rate-limit';
+} from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const email = String(body.email || '').trim().toLowerCase();
-    const password = String(body.password || '');
+    const email = String(body.email || "")
+      .trim()
+      .toLowerCase();
+    const password = String(body.password || "");
 
     if (!email || !password) {
       return NextResponse.json(
-        { error: 'Email and password are required.' },
-        { status: 400 }
+        { error: "Email and password are required." },
+        { status: 400 },
       );
     }
 
-    const forwardedFor = req.headers.get('x-forwarded-for') || 'unknown-ip';
-    const clientIp = forwardedFor.split(',')[0].trim();
+    const forwardedFor = req.headers.get("x-forwarded-for") || "unknown-ip";
+    const clientIp = forwardedFor.split(",")[0].trim();
     const rateKey = `${clientIp}:${email}`;
 
     const limit = await checkLoginRateLimit(rateKey);
@@ -33,8 +35,8 @@ export async function POST(req: Request) {
         },
         {
           status: 429,
-          headers: { 'Retry-After': String(limit.retryAfterSeconds || 60) },
-        }
+          headers: { "Retry-After": String(limit.retryAfterSeconds || 60) },
+        },
       );
     }
 
@@ -42,8 +44,8 @@ export async function POST(req: Request) {
     if (!user) {
       await recordFailedLoginAttempt(rateKey);
       return NextResponse.json(
-        { error: 'Invalid email or password.' },
-        { status: 401 }
+        { error: "Invalid email or password." },
+        { status: 401 },
       );
     }
 
@@ -51,8 +53,8 @@ export async function POST(req: Request) {
     if (!valid) {
       await recordFailedLoginAttempt(rateKey);
       return NextResponse.json(
-        { error: 'Invalid email or password.' },
-        { status: 401 }
+        { error: "Invalid email or password." },
+        { status: 401 },
       );
     }
 
@@ -66,11 +68,11 @@ export async function POST(req: Request) {
     });
 
     const redirectTo =
-      user.role === 'OFFICE'
-        ? '/office'
-        : user.role === 'WORKER'
-        ? '/worker'
-        : '/customer';
+      user.role === "OFFICE"
+        ? "/office"
+        : user.role === "WORKER"
+          ? "/worker"
+          : "/customer";
 
     const res = NextResponse.json({
       user: {
@@ -84,17 +86,17 @@ export async function POST(req: Request) {
 
     res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
+      sameSite: "lax",
+      path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });
 
     return res;
   } catch (error) {
-    console.error('[LOGIN_ROUTE_ERROR]', error);
+    console.error("[LOGIN_ROUTE_ERROR]", error);
     return NextResponse.json(
-      { error: 'Internal server error during sign-in.' },
-      { status: 500 }
+      { error: "Internal server error during sign-in." },
+      { status: 500 },
     );
   }
 }
