@@ -1,72 +1,74 @@
-# Karigar Home Services — Booking & Job Management Platform
+# Karigar Home Services
 
-A full-stack home services booking and job management platform built with **Next.js (App Router)**, **TypeScript**, **Prisma ORM**, **PostgreSQL**, **Zod**, **Vitest**, and **Tailwind CSS**, featuring strict server-side Role-Based Access Control (RBAC), database-level double-booking protection, and transactional audit logging.
-
----
-
-## Exact Project File Paths (Review Reference)
-
-- **Database Schema & Partial Unique Index SQL:** `prisma/schema.prisma`, `prisma/sql/partial_unique_index.sql`
-- **Deterministic Seed Script (20 workers, 10 services, 6 areas, 100 bookings):** `prisma/seed.ts`
-- **Centralized RBAC Permission Helper:** `lib/permissions.ts`
-- **Booking Engine (Validation, Concurrency Lock, Cancel & Reschedule):** `lib/booking-service.ts`
-- **Transactional Job Status State Machine & Reassignment:** `lib/status-machine.ts`
-- **Timezone Helpers (UTC Storage & Asia/Karachi PKT Display):** `lib/time.ts`
-- **API Routes:**
-  - `app/api/auth/login/route.ts` & `app/api/auth/logout/route.ts`
-  - `app/api/availability/route.ts` (Genuinely free future slots in PKT)
-  - `app/api/bookings/route.ts` & `app/api/bookings/[id]/route.ts`
-  - `app/api/jobs/[id]/status/route.ts` (`PATCH` status transition & worker reassignment inside `prisma.$transaction`)
-  - `app/api/office/jobs/route.ts` (`GET` server-side search, filters, sorting & pagination)
-  - `app/api/customer/bookings/route.ts`, `app/api/worker/jobs/route.ts`, `app/api/office/overview/route.ts`
-- **Frontend Role Dashboards & UI Components:**
-  - `app/login/page.tsx`
-  - `app/customer/page.tsx` & `components/CustomerBookingPortal.tsx`
-  - `app/worker/page.tsx` & `components/WorkerJobsList.tsx` (Mobile-first worker job board)
-  - `app/office/page.tsx` & `components/OfficeJobsBoard.tsx` (URL-synced filters, reassignment & activity log)
-- **Automated Test Suites (`npx vitest run`):**
-  - `tests/booking-concurrency.test.ts` (10-request concurrency lock, cancel slot release, past-date rejection)
-  - `tests/status-and-audit.test.ts` (Allowed status transitions, `ActivityLog` audit trail, wrong-worker `403`, backward transition refusal)
+A full-stack home services booking, dispatch, and audit platform built for Pakistan (Asia/Karachi PKT timezone) using **Next.js (App Router)**, **TypeScript**, **PostgreSQL (Neon)**, **Prisma ORM**, **Vitest**, **Playwright**, and **GitHub Actions CI**.
 
 ---
 
-## Office Dashboard, Job Status & Activity Log Architecture
+## Live Production Deployment & Demo Accounts
 
-1. **URL-Synced Server-Side Search, Filters, Sorting & Pagination (`app/office/page.tsx` & `components/OfficeJobsBoard.tsx`)**
-   - All filter parameters (`q`, `status`, `areaId`, `serviceId`, `date`, `sort`, `page`) are persisted in URL query parameters (`searchParams`) and executed server-side via Prisma `where`, `orderBy`, `skip`, and `take`.
+- **Live Application URL:** https://vercel.app
+- **Health Check Endpoint:** https://vercel.app Demo Credentials (Password for all accounts: `Karigar@123`)
 
-2. **Transactional Status State Machine & Atomic `ActivityLog` (`lib/status-machine.ts`)**
-   - Jobs only transition along allowed paths (`PENDING -> CONFIRMED -> IN_PROGRESS -> COMPLETED`, or `CANCELLED` by Office/Customer). Invalid transitions (e.g., `COMPLETED -> PENDING`) or unauthorized worker updates are rejected by the server (`400` / `403`).
-   - Every status update and worker reassignment runs inside a single `prisma.$transaction(...)` so the booking mutation and `ActivityLog` record (`actorId`, `actorRole`, `action`, `oldValue`, `newValue`, UTC `createdAt`) succeed or roll back atomically.
-
-3. **Worker Reassignment Clash Protection**
-   - Reassigning a job checks worker qualification (service + area) and active slot clashes (`status != 'CANCELLED'`), returning a clear `409 Conflict` message if the target worker is already booked.
-
-4. **Mobile-Responsive Worker Job Board (`app/worker/page.tsx` & `components/WorkerJobsList.tsx`)**
-   - Scoped strictly to the authenticated worker's profile (`where: { workerId: profile.id }`) with mobile-first card layouts and one-tap status progression buttons.
+| Role | Email | Password | Portal Route |
+| :--- | :--- | :--- | :--- |
+| **Customer** | `customer@karigar.pk` | `Karigar@123` | `/customer` |
+| **Worker** | `worker@karigar.pk` | `Karigar@123` | `/worker` |
+| **Office Admin** | `office@karigar.pk` | `Karigar@123` | `/office` |
 
 ---
 
 ## Local Setup & Running Tests
 
-```bash
-npm install
-npx prisma db push
-npx prisma generate
-npx tsx prisma/seed.ts
-npx vitest run
-npm run dev
+1. Clone the repository and install dependencies: `npm install`
+2. Copy `.env.example` to `.env` and set `DATABASE_URL`, `DATABASE_URL_TEST` (a separate test PostgreSQL database), and `JWT_SECRET`.
+3. Push schema and seed demo data: `npx prisma db push && npx prisma db execute --file prisma/sql/partial_unique_index.sql --schema prisma/schema.prisma && npx prisma db seed`
+4. Run automated tests: `npx vitest run --no-file-parallelism` and `npx playwright test`
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart TD
+  Client[Browser: Customer / Worker / Office UI] -->|HTTPS + Security Headers| NextApp[Next.js App Router on Vercel]
+  NextApp -->|JWT Cookie Auth + Postgres Rate Limiter| API[API Routes & Server Components]
+  API -->|Prisma ORM Transactions| Neon[(Neon PostgreSQL Production DB)]
+  API -->|GET /api/health| Health[DB Ping & Latency Probe]
+  NextApp -->|instrumentation.ts + error.tsx| Logs[Structured JSON Error Logs]
+  GitHub[GitHub Push / PR] -->|CI Trigger| GHA[GitHub Actions: Typecheck, Lint, Vitest, Playwright E2E, Build]
 ```
 
-### Demo Accounts (Password: `Karigar@123`)
+---
 
-- **Customer:** `customer@karigar.pk`
-- **Worker:** `worker@karigar.pk`
-- **Office Admin:** `office@karigar.pk`
+## Database Schema Summary
+
+- **`User`**: Stores `id`, `name`, `email`, `password` (bcrypt hash), `role` (`CUSTOMER`, `WORKER`, `OFFICE`), and `phone`.
+- **`WorkerProfile`**: Links a `WORKER` user to `hourlyRate`, `rating`, `isActive`, and many-to-many `WorkerService` & `WorkerArea` coverage tables.
+- **`Service` & `Area`**: Home service catalog (with `basePrice` in PKR) and Rawalpindi/Islamabad coverage zones.
+- **`Booking`**: Stores `customerId`, `workerId`, `serviceId`, `areaId`, `scheduledDate` (PKT), `timeSlot`, `startTimeUtc`, `endTimeUtc`, `status` (`PENDING`, `CONFIRMED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`), and `totalAmount`, protected by a PostgreSQL partial unique index (`Booking_active_worker_start_idx`) on `(workerId, startTimeUtc) WHERE status != 'CANCELLED'`.
+- **`ActivityLog`**: Immutable audit trail recording `bookingId`, `actorId`, `actorRole`, `action`, `oldValue`, and `newValue` inside the same transaction as every status or worker change.
+- **`LoginAttempt`**: Persists failed login counts and sliding 15-minute windows in PostgreSQL for cross-instance rate limiting (`429 Too Many Requests`).
+
+---
+
+## Key Technical Decisions
+
+1. **Database-Enforced Double-Booking Lock**: A PostgreSQL partial unique index (`Booking_active_worker_start_idx`) guarantees two concurrent bookings or reassignments for the same worker and active slot can never both succeed, mapping Prisma `P2002` errors to HTTP `409 Conflict`.
+2. **UTC Storage with Explicit PKT Conversion**: All slots are converted from `Asia/Karachi` (UTC+5) to UTC timestamps (`lib/time.ts`) before persistence and formatted back to PKT on display.
+3. **Atomic State Machine & Audit Trail**: `lib/status-machine.ts` validates allowed status transitions and blocks mid-flight `IN_PROGRESS` reassignments, writing the `Booking` update and `ActivityLog` entry inside a single `prisma.$transaction`.
+4. **Defense-in-Depth Security & Observability**: HTTP security headers in `next.config.ts`, PostgreSQL-backed rate limiting on `POST /api/auth/login`, `GET /api/health` database connectivity probe, `app/error.tsx` + `app/global-error.tsx` friendly boundaries, and root `instrumentation.ts` (`onRequestError`) structured JSON error logging.
+
+---
+
+## Known Limits
+
+- **Fixed 2-Hour Slot Windows**: Availability is modeled around four predefined PKT time slots (`09:00 AM`, `11:30 AM`, `02:30 PM`, `05:00 PM`) rather than arbitrary minute-level scheduling.
+- **No Online Payment Gateway**: Bookings record `totalAmount` in PKR for cash-on-completion settlement; Stripe/JazzCash checkout is out of scope.
+- **Polling vs. Real-Time WebSockets**: Office and worker dashboards refresh state on navigation/mutations rather than pushing live WebSocket notifications.
 
 ---
 
 ## Automated Test Suite & GitHub Actions CI
 
-- **GitHub Actions Workflow File:** `.github/workflows/ci.yml` (triggers on every `push` and `pull_request` to `main` with a PostgreSQL 16 service container, running `prisma db push`, `prisma/sql/partial_unique_index.sql`, `tsc --noEmit`, `npm run lint`, Vitest unit & real-DB tests, Playwright E2E tests, and `npm run build`).
-- **Passing GitHub Actions Run (Green Checkmark):** https://github.com **Deliberate-Break Pull Request (Red -> Green Demo):** https://github.com **All Actions Runs:** https://github.com
+- **GitHub Actions Workflow File:** `.github/workflows/ci.yml` (runs on every `push` and `pull_request` to `main` with a PostgreSQL 16 service container, applying `prisma/sql/partial_unique_index.sql`, `tsc --noEmit`, `npm run lint`, Vitest unit & real-DB tests, Playwright E2E tests, and `npm run build`).
+- **Passing GitHub Actions Run (Green Checkmark):** https://github.com **Deliberate-Break Pull Request (Red -> Green Demo):** https://github.com
