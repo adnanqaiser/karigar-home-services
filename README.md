@@ -6,8 +6,8 @@ A full-stack home services booking, dispatch, and audit platform built for Pakis
 
 ## Live Production Deployment & Demo Accounts
 
-- **Live Application URL:** https://vercel.app
-- **Health Check Endpoint:** https://vercel.app
+- **Live Application URL:** https://karigar-home-services.vercel.app
+- **Health Check Endpoint:** https://karigar-home-services.vercel.app/api/health
 
 | Role | Email | Password | Portal Route |
 | :--- | :--- | :--- | :--- |
@@ -72,4 +72,4 @@ flowchart TD
 ## Automated Test Suite & GitHub Actions CI
 
 - **GitHub Actions Workflow File:** `.github/workflows/ci.yml` (runs on every `push` and `pull_request` to `main` with a PostgreSQL 16 service container, applying `prisma/sql/partial_unique_index.sql`, `tsc --noEmit`, `npm run lint`, Vitest unit & real-DB tests, Playwright E2E tests, and `npm run build`).
-- **Passing GitHub Actions Run (Green Checkmark):** https://github.com
+- **Passing GitHub Actions Run (Green Checkmark):** https://github.com/adnanqaiser/karigar-home-services/actions/runs/53100556565
