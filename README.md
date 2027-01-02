@@ -7,7 +7,7 @@ A full-stack home services booking, dispatch, and audit platform built for Pakis
 ## Live Production Deployment & Demo Accounts
 
 - **Live Application URL:** https://vercel.app
-- **Health Check Endpoint:** https://vercel.app Demo Credentials (Password for all accounts: `Karigar@123`)
+- **Health Check Endpoint:** https://vercel.app
 
 | Role | Email | Password | Portal Route |
 | :--- | :--- | :--- | :--- |
@@ -72,4 +72,4 @@ flowchart TD
 ## Automated Test Suite & GitHub Actions CI
 
 - **GitHub Actions Workflow File:** `.github/workflows/ci.yml` (runs on every `push` and `pull_request` to `main` with a PostgreSQL 16 service container, applying `prisma/sql/partial_unique_index.sql`, `tsc --noEmit`, `npm run lint`, Vitest unit & real-DB tests, Playwright E2E tests, and `npm run build`).
-- **Passing GitHub Actions Run (Green Checkmark):** https://github.com **Deliberate-Break Pull Request (Red -> Green Demo):** https://github.com
+- **Passing GitHub Actions Run (Green Checkmark):** https://github.com
