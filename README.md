@@ -60,6 +60,17 @@ flowchart TD
 
 ---
 
+
+
+---
+
+## Security, Rate Limiting & Observability Implementation
+
+- **HTTP Security Headers (`next.config.ts`):** Sets `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Strict-Transport-Security` across all routes.
+- **Sign-In Rate Limiting (`lib/rate-limit.ts` & `app/api/auth/login/route.ts`):** Tracks failed login attempts per IP and email in PostgreSQL (`LoginAttempt` model in `prisma/schema.prisma`), blocking repeated attempts with HTTP `429 Too Many Requests` (`Retry-After` header) after 5 failures within 15 minutes.
+- **Health Check Endpoint (`app/api/health/route.ts`):** Executes a live `SELECT 1` database query and returns `200 OK` (`database: "connected"`) or `503 Service Unavailable` (`database: "disconnected"`) with latency metrics.
+- **Error Boundaries & Structured Server Logging (`app/error.tsx`, `app/global-error.tsx`, `instrumentation.ts`):** Displays a friendly fallback UI to users on unexpected errors while emitting structured JSON logs via Next.js `onRequestError` in root `instrumentation.ts`.
+
 ## Known Limits
 
 - **Rate Limiter Residual Limit**: Sign-in rate limiting is tracked per-IP and per-email in PostgreSQL (`LoginAttempt`), so it survives cold starts, but it is not a distributed lock.
