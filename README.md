@@ -62,6 +62,7 @@ flowchart TD
 
 ## Known Limits
 
+- **Rate Limiter Residual Limit**: Sign-in rate limiting is tracked per-IP and per-email in PostgreSQL (`LoginAttempt`), so it survives cold starts, but it is not a distributed lock.
 - **Fixed 2-Hour Slot Windows**: Availability is modeled around four predefined PKT time slots (`09:00 AM`, `11:30 AM`, `02:30 PM`, `05:00 PM`) rather than arbitrary minute-level scheduling.
 - **No Online Payment Gateway**: Bookings record `totalAmount` in PKR for cash-on-completion settlement; Stripe/JazzCash checkout is out of scope.
 - **Polling vs. Real-Time WebSockets**: Office and worker dashboards refresh state on navigation/mutations rather than pushing live WebSocket notifications.
