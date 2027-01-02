@@ -135,3 +135,11 @@ model ActivityLog {
   @@index([bookingId, createdAt])
   @@index([actorId])
 }
+model LoginAttempt {
+  id          Int      @id @default(autoincrement())
+  key         String   @unique
+  count       Int      @default(1)
+  windowStart DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
