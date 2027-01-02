@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { signSession, SESSION_COOKIE } from "@/lib/jwt";
+import { signSession, COOKIE_NAME } from "@/lib/jwt";
 import {
   checkLoginRateLimit,
   recordFailedLoginAttempt,
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
       redirectTo,
     });
 
-    res.cookies.set(SESSION_COOKIE, token, {
+    res.cookies.set(COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
